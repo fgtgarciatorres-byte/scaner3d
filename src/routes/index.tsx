@@ -5,7 +5,7 @@ import { ReviewScreen } from "@/components/review-screen";
 import { ScanScreen } from "@/components/scan-screen";
 import { deleteScan, listScans, saveScan } from "@/lib/scan/db";
 import { buildDemoMesh } from "@/lib/scan/demo";
-import { cameraErrorMessage, requestMotionPermission } from "@/lib/scan/orient";
+import { beginCamera, cameraErrorMessage, inEmbeddedFrame, requestMotionPermission } from "@/lib/scan/orient";
 import { faceCountOf, type MeshData, type SavedScan, type ScanPayload } from "@/lib/scan/types";
 
 export const Route = createFileRoute("/")({ component: Home });
@@ -29,10 +29,11 @@ function defaultName(): string {
   return `Escaneo ${date} ${time}`;
 }
 
-function Home() {
+export function Home() {
   const [screen, setScreen] = useState<Screen>({ name: "home" });
   const [scans, setScans] = useState<SavedScan[]>([]);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [openingCamera, setOpeningCamera] = useState(false);
   const [demoProgress, setDemoProgress] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
@@ -47,26 +48,34 @@ function Home() {
     void refresh();
   }, [refresh]);
 
-  async function startScan() {
+  function startScan() {
     setCameraError(null);
-    try {
-      await requestMotionPermission();
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraError("Este navegador no permite usar la cámara.");
-        return;
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: { ideal: "environment" },
-          width: { ideal: 1280 },
-          height: { ideal: 1280 },
-        },
-      });
-      setScreen({ name: "scan", stream });
-    } catch (error) {
-      setCameraError(cameraErrorMessage(error));
-    }
+    setOpeningCamera(true);
+    void requestMotionPermission();
+    let failed = false;
+    const timer = window.setTimeout(() => {
+      setOpeningCamera(false);
+      setCameraError(
+        inEmbeddedFrame()
+          ? "La cámara no responde dentro de esta vista. Ábrela en una pestaña y pulsa Permitir."
+          : "No apareció el permiso. En la barra de direcciones, el icono de la cámara, elige Permitir.",
+      );
+    }, 8000);
+    void beginCamera().then(
+      (stream) => {
+        window.clearTimeout(timer);
+        setOpeningCamera(false);
+        setCameraError(null);
+        setScreen({ name: "scan", stream });
+      },
+      (error: unknown) => {
+        if (failed) return;
+        failed = true;
+        window.clearTimeout(timer);
+        setOpeningCamera(false);
+        setCameraError(cameraErrorMessage(error));
+      },
+    );
   }
 
   async function openDemo() {
@@ -151,10 +160,9 @@ function Home() {
     <HomeScreen
       scans={scans}
       cameraError={cameraError}
+      openingCamera={openingCamera}
       demoProgress={demoProgress}
-      onScan={() => {
-        void startScan();
-      }}
+      onScan={startScan}
       onDemo={() => {
         void openDemo();
       }}

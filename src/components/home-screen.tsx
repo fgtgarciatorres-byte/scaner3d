@@ -1,5 +1,5 @@
 import { Box, Camera } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { SavedScan } from "@/lib/scan/types";
 
@@ -30,6 +30,7 @@ function formatWhen(timestamp: number): string {
 export function HomeScreen({
   scans,
   cameraError,
+  openingCamera,
   demoProgress,
   onScan,
   onDemo,
@@ -38,6 +39,7 @@ export function HomeScreen({
 }: {
   scans: SavedScan[];
   cameraError: string | null;
+  openingCamera: boolean;
   demoProgress: number | null;
   onScan: () => void;
   onDemo: () => void;
@@ -45,7 +47,14 @@ export function HomeScreen({
   onDelete: (id: string) => void;
 }) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
   const busy = demoProgress !== null;
+  const waiting = openingCamera || cameraError !== null;
+
+  useEffect(() => {
+    if (!waiting) return;
+    noticeRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [waiting, cameraError, openingCamera]);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-5 md:justify-center md:px-10">
@@ -79,19 +88,31 @@ export function HomeScreen({
         </div>
 
         <div className="flex flex-col gap-4">
-          <Button onClick={onScan} disabled={busy}>
+          <Button onClick={onScan} disabled={busy || openingCamera}>
             <Camera className="size-5" aria-hidden />
-            Escanear con la cámara
+            {openingCamera ? "Abriendo cámara…" : "Escanear con la cámara"}
           </Button>
-          <Button variant="secondary" onClick={onDemo} disabled={busy}>
+          {waiting ? (
+            <div ref={noticeRef} className="flex flex-col gap-3" role="status" aria-live="polite">
+              {openingCamera ? (
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  Esperando el permiso del navegador. Si no sale ningún aviso, ábrela en una pestaña.
+                </p>
+              ) : null}
+              {cameraError ? <p className="text-sm leading-relaxed text-danger">{cameraError}</p> : null}
+              <button
+                type="button"
+                className="press inline-flex h-12 items-center justify-center rounded-lg border border-border bg-card px-4 text-sm font-medium"
+                onClick={() => window.open(window.location.href, "_blank", "noopener")}
+              >
+                Abrir en una pestaña
+              </button>
+            </div>
+          ) : null}
+          <Button variant="secondary" onClick={onDemo} disabled={busy || openingCamera}>
             <Box className="size-5" aria-hidden />
             {busy ? `Tallando ejemplo ${Math.round((demoProgress ?? 0) * 100)}%` : "Ver un ejemplo"}
           </Button>
-          {cameraError ? (
-            <p className="text-sm leading-relaxed text-danger" role="alert">
-              {cameraError}
-            </p>
-          ) : null}
 
           <section className="mt-2 rounded-3xl border border-border bg-card p-5">
             <h2 className="text-sm font-medium text-muted-foreground">En este dispositivo</h2>

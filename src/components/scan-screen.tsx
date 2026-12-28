@@ -76,10 +76,19 @@ export function ScanScreen({ stream, onCancel, onComplete }: { stream: MediaStre
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    video.srcObject = stream;
     video.muted = true;
-    void video.play().catch(() => {});
+    video.defaultMuted = true;
+    video.playsInline = true;
+    video.setAttribute("playsinline", "");
+    video.srcObject = stream;
+    const start = () => {
+      void video.play().catch(() => {});
+    };
+    video.addEventListener("loadedmetadata", start);
+    start();
     return () => {
+      video.removeEventListener("loadedmetadata", start);
+      video.pause();
       video.srcObject = null;
       stream.getTracks().forEach((track) => track.stop());
     };
